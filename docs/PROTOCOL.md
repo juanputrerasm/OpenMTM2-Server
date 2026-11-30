@@ -76,7 +76,7 @@ ignored. Text is trimmed, and control characters are removed.
 | `chat` | `text` (1 to 160), `to` (optional, a member id: private), `team` (optional, member ids: a team line, sent to those of them in the room; `to` wins over it) | |
 | `settings` | Owner only, in the lobby. Any of: `track: { sit, name, crc }` or null, `laps` (1 to 99), `weather` (-1 Random, 0 to 15), `mode` (empty for a plain race), `computers` (0 to 15), `damage`, `collisions`, `wheels` and `wheelsRepairS` (0 to 600: OpenMTM2's Wheels damage, on or off, and the seconds before the wheels go back on, 0 never; default off and 8), `rules` (0.4.0: OpenMTM2's host rules, a flat object of text, number or true/false values under names of letters, digits, dots, underscores and hyphens, 2048 bytes as JSON at most; default `{}`) | Every member gets `room` |
 | `kick` | `member`. Owner only | That member gets `kicked`; the others get `left` |
-| `start` | `weather` (0 to 15, already drawn when Random), `computers: [{ name, truck }]`. Owner only, with a track, with every other member ready, and with no member whose `content` says it lacks the track | Every member gets `starting` |
+| `start` | `weather` (0 to 15, already drawn when Random), `computers: [{ name, truck }]`. Owner only, with a track, with every other member ready, and with no member whose `content` says it lacks the track (a relay room: owner only, nothing else checked) | Every member gets `starting` (a relay room: `room`) |
 | `loaded` | | The loading barrier, below |
 | `race` | `e`, a race event (below) | No answer |
 | `result` | `laps`, `total` (s), `best` (s, or the score in Summit), `lapsLed` | The results barrier, below |
@@ -257,8 +257,10 @@ client to server                         server to client
 - The frames are relayed in the order the server receives them; order across senders is not kept.
 
 **No server barriers.** In a relay room the clients run their own loading barrier and results over
-the relay. `start` still checks the owner, the track, Ready and the members' `content`, and the room
-is `racing` at once; every member gets `room`. There is no `starting`: the clients number their
+the relay. `start` is taken from the owner as it comes, with no track, Ready or `content` check: the
+clients decide the race over their own packets, and a refusal would leave the room open to joiners
+mid-race. The room is `racing` at once and every member gets `room`; a `start` while it races changes
+nothing. There is no `starting`: the clients number their
 trucks themselves (CP4: the host's 0x87 slots, the truck index being the slot less one), and the
 server's random seat order would be a second numbering that disagrees with it. There is no
 `waiting` and no `synced`,

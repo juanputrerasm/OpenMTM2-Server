@@ -9,6 +9,10 @@ Changes
   numbers were a second truck numbering beside the game's own (CP4: the host's
   0x87 slots), which a client could pick up by mistake. The members get `room`,
   racing, instead (CP4's developers, reply_to_kmaster_online_rooms_4.md).
+- A relay room's `start` is taken from the owner as it comes, with no track,
+  Ready or content check, so a refusal can no longer leave the room open to
+  joiners mid-race; one sent while it races changes nothing (CP4's developers,
+  reply_to_kmaster_online_rooms_5.md Q12).
 
 0.4.3 (2026-11-25)
 ------------------

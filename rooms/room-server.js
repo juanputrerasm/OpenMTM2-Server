@@ -208,7 +208,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
     }
     counters.races++;
     r.race = {
-      id: counters.races, sit: r.settings.track.sit, track: r.settings.track, laps: r.settings.laps, weather, mode: r.settings.mode,
+      id: counters.races, sit: r.settings.track?.sit ?? "", track: r.settings.track, laps: r.settings.laps, weather, mode: r.settings.mode,
       entrants: seats.map((s, i) => ({ ...s, vehicle: i + 1 })), loaded: new Set(), gone: new Set(), results: new Map(),
       synced: false, loadTimer: null, resultsTimer: null,
     };
@@ -403,6 +403,13 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
       }
       case "start": {
         if (!owner) return fail(ERROR.NOT_OWNER, "Only the room's owner can start.");
+        // A relay room's start is taken as it comes: its clients decide the race themselves (ready, the track) over
+        // their own packets, and a refusal would leave the room open to joiners mid-race (CP4's developers,
+        // reply_to_kmaster_online_rooms_5.md Q12). One while it races changes nothing.
+        if (r.relay) {
+          if (r.state === ROOM_STATE.LOBBY) startRace(r, m, msg);
+          return reply();
+        }
         if (r.state !== ROOM_STATE.LOBBY) return fail(ERROR.STATE, "The room is racing.");
         if (!r.settings.track) return fail(ERROR.STATE, "Choose a track first.");
         const notReady = r.order.map((x) => members.get(x)).filter((x) => x !== m && !x.ready);

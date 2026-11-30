@@ -289,3 +289,16 @@ test("--test-room on the command line, and the daemon makes the room at start", 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("a relay room's start is taken as it comes: no ready, track or content check, and none while it races (CP4 Q12)", () => {
+  const { rooms } = server();
+  const a = client(rooms, "A", RELAY), b = client(rooms, "B", RELAY);
+  const { room } = a.req("create", { name: "Relay start" });
+  b.req("join", { room: room.code });
+  b.req("profile", { content: { sit: "TPARK.SIT", crc: -1 } });
+  assert.equal(b.req("start", { weather: 0 }).code, ERROR.NOT_OWNER, "still the owner's");
+  assert.equal(a.req("start", { weather: 0 }).type, "result", "B not ready, no track: taken");
+  assert.equal(rooms.view(room.code).state, "racing");
+  assert.equal(a.req("start", { weather: 0 }).type, "result", "again while racing: nothing changes");
+  assert.equal(rooms.view(room.code).state, "racing");
+});
