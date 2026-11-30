@@ -257,8 +257,11 @@ client to server                         server to client
 - The frames are relayed in the order the server receives them; order across senders is not kept.
 
 **No server barriers.** In a relay room the clients run their own loading barrier and results over
-the relay. `start` still checks the owner, the track, Ready and the members' `content`, seats the
-race and sends `starting`, and the room is `racing` at once: there is no `waiting` and no `synced`,
+the relay. `start` still checks the owner, the track, Ready and the members' `content`, and the room
+is `racing` at once; every member gets `room`. There is no `starting`: the clients number their
+trucks themselves (CP4: the host's 0x87 slots, the truck index being the slot less one), and the
+server's random seat order would be a second numbering that disagrees with it. There is no
+`waiting` and no `synced`,
 `loaded` and `result` are answered and do nothing, and there is no `results`. The owner sends
 `finish` when the race is over; the room is then back in the lobby and every member gets `room`. If
 every member leaves the race, the room goes back to the lobby by itself. Room membership, chat,

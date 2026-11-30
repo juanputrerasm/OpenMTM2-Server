@@ -192,8 +192,9 @@ test("a relay room runs no barriers: start goes straight to racing, loaded and r
   b.req("profile", { ready: true, truck: "BIGFOOT.TRK", truckCrc: 0x1234abcd });
   assert.equal(b.seen("member").at(-1).member.truckCrc, 0x1234abcd);
   assert.equal(a.req("start", { weather: 0 }).type, "result");
-  const [starting] = b.seen("starting");
-  assert.equal(starting.race.entrants.find((e) => e.member === b.id).truckCrc, 0x1234abcd);
+  // No `starting`: the server's seat order would be a second truck numbering beside the host's 0x87 slots.
+  assert.equal(b.seen("starting").length + a.seen("starting").length, 0);
+  assert.equal(b.seen("room").at(-1).room.state, "racing", "the members see the room racing");
   assert.equal(rooms.view(room.code).state, "racing", "no loading barrier");
   assert.equal(a.req("loaded").type, "result");
   assert.equal(b.req("result", { laps: 1, total: 1, best: 1 }).type, "result");

@@ -198,9 +198,13 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
     const bots = computers.slice(0, Math.max(0, Math.min(r.settings.computers, LIMITS.maxPlayers - humans.length)));
     const seats = [...humans.map((m) => ({ member: m.id, computer: false, name: m.name, truck: m.truck, truckCrc: m.truckCrc, owner: m.id })),
       ...bots.map((c) => ({ member: null, computer: true, name: c.name, truck: c.truck, truckCrc: c.truckCrc ?? null, owner: owner.id }))];
-    for (let i = seats.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [seats[i], seats[j]] = [seats[j], seats[i]];
+    // A relay room's clients number their trucks themselves (CP4: the host's 0x87 slots), so the server draws no order
+    // there and keeps the room's own, which no client is told (reply_to_kmaster_online_rooms_4.md).
+    if (!r.relay) {
+      for (let i = seats.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [seats[i], seats[j]] = [seats[j], seats[i]];
+      }
     }
     counters.races++;
     r.race = {
@@ -218,7 +222,10 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
       r.race.loadTimer = setTimeout(() => loadDeadline(r), cfg.loadTimeoutS * 1000);
       r.race.loadTimer.unref?.();
     }
-    sendRoom(r, { type: "starting", race: raceView(r.race) });
+    // A relay room gets no `starting`: its vehicle numbers would be a second numbering beside the game's own. Its
+    // members see the room racing.
+    if (r.relay) sendRoom(r, { type: "room", room: roomView(r) });
+    else sendRoom(r, { type: "starting", race: raceView(r.race) });
     log("info", "race", { room: r.code, race: r.race.id, sit: r.race.sit, entrants: seats.length });
   }
   function loadDeadline(r) {

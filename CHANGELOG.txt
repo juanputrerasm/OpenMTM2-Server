@@ -1,6 +1,15 @@
 OpenMTM2 Server changelog
 =========================
 
+0.4.4 (2026-11-30)
+------------------
+
+Changes
+- Relay rooms no longer shuffle the seats or send `starting`: its vehicle
+  numbers were a second truck numbering beside the game's own (CP4: the host's
+  0x87 slots), which a client could pick up by mistake. The members get `room`,
+  racing, instead (CP4's developers, reply_to_kmaster_online_rooms_4.md).
+
 0.4.3 (2026-11-25)
 ------------------
 
