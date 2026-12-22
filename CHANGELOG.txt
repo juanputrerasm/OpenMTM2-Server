@@ -1,6 +1,18 @@
 OpenMTM2 Server changelog
 =========================
 
+0.4.5 (2026-12-22)
+------------------
+
+Additions
+- The `damage` race event takes optional `parts` and `hanging` bit masks: which
+  parts of a destructible truck (MTM2.2's .TR2) are off and which hang. A server
+  without them drops both fields.
+
+Fixes
+- A message whose `type` is a list (["race"]) is refused. It was read as its one
+  string and skipped the race event's check.
+
 0.4.4 (2026-11-30)
 ------------------
 

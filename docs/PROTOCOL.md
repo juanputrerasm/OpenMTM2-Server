@@ -162,7 +162,7 @@ owner leaves. From then on, every client drives that truck with its own computer
 | `positions` | `positions` | Owner only |
 | `go` | | |
 | `split` | `vehicle`, `next`, `split` | A checkpoint pass: the next checkpoint, and the seconds since the truck's last pass |
-| `damage` | `vehicle`, `code` | The truck's damage code, as the classic packet 0x20 carries it (OpenMTM2's `docs/MONSTER_EXE_ANALYSIS.md`, section 14) |
+| `damage` | `vehicle`, `code`, optional `parts` and `hanging` (0 to 65535 each) | The truck's damage code, as the classic packet 0x20 carries it (OpenMTM2's `docs/MONSTER_EXE_ANALYSIS.md`, section 14). For a destructible truck (MTM2.2's `.TR2`), also which of its parts are off and which hang, as bit masks: bit 0 is the first part its file names. A server or client without them drops both, and the truck's parts stay on there |
 | `lights` | `vehicle`, `lamps` | Headlights |
 | `horn`, `yeehaw` | `vehicle` | |
 | `gone` | `vehicle` | The truck now drives itself everywhere |

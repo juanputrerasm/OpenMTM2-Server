@@ -13,6 +13,12 @@ test("a client's messages are checked and trimmed to their fields", () => {
   assert.equal(checkClient({ type: "nope" }).code, ERROR.BAD_REQUEST);
   assert.equal(checkClient({ type: "__proto__" }).ok, false);
   assert.equal(checkClient([]).ok, false);
+  // A list as the type is not its one string: ["hello"] is no hello, and ["race"] does not skip the race event's check.
+  assert.equal(checkClient({ type: "hello", protocol: 1, name: "Ann" }).ok, true);
+  assert.equal(checkClient({ type: ["hello"], protocol: 1, name: "Ann" }).ok, false);
+  assert.equal(checkClient({ type: ["list"] }).ok, false);
+  assert.equal(checkClient({ type: ["race"], e: { kind: "nope" } }).code, ERROR.BAD_REQUEST);
+  assert.equal(checkClient({ type: ["race"], e: { kind: "go" } }).ok, false);
   assert.equal(checkClient({ type: "chat", text: "hi\u0000there" }).message.text, "hithere");
   const settings = checkClient({ type: "settings", track: { sit: "TPARK.SIT", name: "Farm Road 29", crc: 0x1234 }, laps: 5 });
   assert.deepEqual(settings.message.track, { sit: "TPARK.SIT", name: "Farm Road 29", crc: 0x1234 });
@@ -92,4 +98,12 @@ test("sequence numbers wrap; room codes avoid look-alikes", () => {
   const code = roomCode(() => 0.5);
   assert.equal(isRoomCode(code), true);
   assert.equal(isRoomCode("ABCDE0"), false, "0 is not in the alphabet");
+});
+
+test("a damage event may say which parts of a destructible truck are off and hanging, as 16-bit masks", () => {
+  const e = { kind: "damage", vehicle: 1, code: 5 };
+  assert.deepEqual(checkRaceEvent(e).value, e);
+  assert.deepEqual(checkRaceEvent({ ...e, parts: 0xffff, hanging: 0 }).value, { ...e, parts: 0xffff, hanging: 0 });
+  assert.equal(checkRaceEvent({ ...e, parts: 0x10000 }).ok, false);
+  assert.equal(checkRaceEvent({ ...e, hanging: -1 }).ok, false);
 });

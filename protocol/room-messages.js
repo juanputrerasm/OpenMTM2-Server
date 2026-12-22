@@ -187,7 +187,8 @@ function checkValue(spec, v, path) {
 /** Validate one message from a client (already parsed JSON). */
 export function checkClient(m) {
   if (!m || typeof m !== "object" || Array.isArray(m)) return { ok: false, code: ERROR.BAD_REQUEST, message: "A message is a JSON object." };
-  const fields = Object.hasOwn(CLIENT_MESSAGES, m.type) ? CLIENT_MESSAGES[m.type] : null;
+  // The type must be text: Object.hasOwn turns a list such as ["race"] into "race", which would skip the race check.
+  const fields = typeof m.type === "string" && Object.hasOwn(CLIENT_MESSAGES, m.type) ? CLIENT_MESSAGES[m.type] : null;
   if (!fields) return { ok: false, code: ERROR.BAD_REQUEST, message: `Unknown message type ${String(m.type).slice(0, 20)}.` };
   if (m.id !== undefined && !(Number.isInteger(m.id) && m.id >= 0 && m.id <= 0x7fffffff)) return { ok: false, code: ERROR.BAD_REQUEST, message: "id must be a whole number." };
   const r = checkValue(["obj", fields], m, m.type);
@@ -204,7 +205,8 @@ const RACE_EVENT_FIELDS = {
   positions: { positions: list(["list", num(-1e7, 1e7), 3, true], LIMITS.maxPlayers + 1) },
   go: {},
   split: { vehicle: int(1, LIMITS.maxPlayers), next: int(0, 1000), split: num(0, 1e6) },
-  damage: { vehicle: int(1, LIMITS.maxPlayers), code: int(0, 0xffffffff) },
+  // `parts` and `hanging`: a destructible truck's (MTM2.2's .TR2) parts that are off, and that hang, as bit masks.
+  damage: { vehicle: int(1, LIMITS.maxPlayers), code: int(0, 0xffffffff), parts: int(0, 0xffff, OPT), hanging: int(0, 0xffff, OPT) },
   lights: { vehicle: int(1, LIMITS.maxPlayers), lamps: int(0, 0xffffffff) },
   horn: { vehicle: int(1, LIMITS.maxPlayers) },
   yeehaw: { vehicle: int(1, LIMITS.maxPlayers) },
