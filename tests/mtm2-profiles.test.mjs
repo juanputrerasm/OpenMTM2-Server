@@ -13,21 +13,22 @@ const f32 = (x) => Math.fround(x);
 
 test("the version in 0x03 picks the profile", () => {
   assert.equal(CP3_NET_VERSION, 0x3400);
-  assert.equal(CP4_NET_VERSION, 0x3404, "CP4 2.0.52.4");
+  assert.equal(CP4_NET_VERSION, 0x3406, "CP4 2.0.52.6, beta 0.55");
   assert.equal(profileForVersion(MTM2_NET_VERSION), PROFILES.retail);
   assert.equal(profileForVersion(0x3400), PROFILES.cp3);
   assert.equal(profileForVersion(0x3402), PROFILES.cp4, "beta 0.52 reads with CP4's layouts");
-  assert.equal(profileForVersion(0x3404), PROFILES.cp4);
+  assert.equal(profileForVersion(0x3404), PROFILES.cp4, "beta 0.54 too");
+  assert.equal(profileForVersion(0x3406), PROFILES.cp4);
   assert.equal(profileForVersion(0x0204), PROFILES.retail, "anything else is retail's layout");
   assert.equal(profileForVersion(undefined), PROFILES.retail);
   // A patch build names its own layouts; one we have no profile for is unknown, not retail.
-  for (const v of [MTM2_NET_VERSION, 0x0204, CP3_NET_VERSION, 0x3402, CP4_NET_VERSION]) assert.equal(knownVersion(v), true, v.toString(16));
-  for (const v of [0x3401, 0x3403, 0x3405, 0x3500, undefined]) assert.equal(knownVersion(v), false, String(v));
+  for (const v of [MTM2_NET_VERSION, 0x0204, CP3_NET_VERSION, 0x3402, 0x3404, CP4_NET_VERSION]) assert.equal(knownVersion(v), true, v.toString(16));
+  for (const v of [0x3401, 0x3403, 0x3405, 0x3407, 0x3500, undefined]) assert.equal(knownVersion(v), false, String(v));
   // 0x03 is the same in every profile, so it can be read before the profile is known.
   for (const name of ["retail", "cp3", "cp4"]) assert.equal(packetSize(0x03, name), 92);
   const info = encodePacket("info", { truck: "Bigfoot", version: CP4_NET_VERSION }, 1, "cp4");
-  assert.equal(new DataView(info.buffer).getUint16(0x3a, true), 0x3404);
-  assert.equal(decodePacket(info).version, 0x3404);
+  assert.equal(new DataView(info.buffer).getUint16(0x3a, true), 0x3406);
+  assert.equal(decodePacket(info).version, 0x3406);
 });
 
 test("sizes by profile", () => {

@@ -1,6 +1,13 @@
 OpenMTM2 Server changelog
 =========================
 
+Unreleased
+----------
+
+Changes
+- Community Patch 4 beta 0.55's network version 0x3406 (CP4_NET_VERSION), with
+  0x3404 and 0x3402 still read.
+
 0.4.5 (2026-12-22)
 ------------------
 
