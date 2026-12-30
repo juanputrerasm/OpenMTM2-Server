@@ -250,3 +250,39 @@ test("a ban drops the address and refuses it again", async () => {
     await d.done();
   }
 });
+
+test("a drag weekend's round: only its racers are asked and seated, each drives its computer rival", async () => {
+  const d = await server();
+  try {
+    const ann = await player(d, "Ann"), ben = await player(d, "Ben"), cal = await player(d, "Cal");
+    assert.ok(ann.hello.features.includes("dragWeekend/1"));
+    const { room } = await ann.req("create", { name: "Strip", maxPlayers: 4 });
+    for (const c of [ben, cal]) await c.req("join", { room: room.code });
+    const [a, b, c] = [ann, ben, cal].map((x) => x.hello.you.id);
+    await ann.req("settings", { track: { sit: "DRAG.SIT", crc: 1 }, weekend: { fill: 4, n: 1 } });
+    const start = { weather: 0, racers: [b, a], computers: [{ name: "Bob", truck: "X.TRK", owner: b }] };
+    assert.equal((await ann.req("start", start)).code, "state", "Ben is not ready");
+    await ben.req("profile", { ready: true, lane: 1 });
+    assert.equal((await ann.req("start", { ...start, racers: [b, 9999] })).code, "state");
+    assert.equal((await ann.req("start", start)).type, "result", "Cal does not race and is not asked");
+    const { race } = await cal.next("starting");
+    assert.deepEqual(race.entrants.map((e) => [e.vehicle, e.member, e.owner]), [[1, b, b], [2, a, a], [3, null, b]], "in the order asked for");
+    for (const x of [ann, ben]) await x.req("loaded");
+    await cal.next("synced");
+    // The computer truck is Ben's to speak for, not the owner's.
+    ann.ws.json({ type: "race", e: { kind: "pass", vehicle: 3, et: 1 } });
+    ben.ws.json({ type: "race", e: { kind: "progress", vehicle: 3, segments: 2, total: 0 } });
+    ben.ws.json({ type: "race", e: { kind: "pass", vehicle: 3, et: 9.25, lane: 0 } });
+    assert.deepEqual((await cal.next("race")).e, { kind: "progress", vehicle: 3, segments: 2, total: 0 });
+    assert.deepEqual((await cal.next("race")).e, { kind: "pass", vehicle: 3, et: 9.25, lane: 0 });
+    // Ben leaves the race: his computer rival goes with him.
+    ben.ws.json({ type: "race", e: { kind: "gone", vehicle: 1 } });
+    assert.deepEqual([(await cal.next("race")).e.vehicle, (await cal.next("race")).e.vehicle], [1, 3]);
+    await ann.req("result", { laps: 0, total: 0, best: 0 });
+    await cal.next("results");
+    assert.deepEqual((await ann.req("settings", { weekend: {} })).type, "result");
+    for (const x of [ann, ben, cal]) x.ws.close();
+  } finally {
+    await d.done();
+  }
+});

@@ -1,8 +1,14 @@
 OpenMTM2 Server changelog
 =========================
 
-Unreleased
-----------
+0.4.6 (2026-12-30)
+------------------
+
+Additions
+- Drag weekends in ordinary rooms (feature `dragWeekend/1`): the `weekend`
+  setting, the `lane` in a member's profile, `racers` in `start` with computer
+  trucks driven by the racer named as their `owner`, and the race events
+  `progress` and `pass` (docs/PROTOCOL.md, "Drag weekends").
 
 Changes
 - Community Patch 4 beta 0.55's network version 0x3406 (CP4_NET_VERSION), with

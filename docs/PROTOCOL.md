@@ -66,17 +66,17 @@ ignored. Text is trimmed, and control characters are removed.
 
 | Type | Fields | Answer |
 |---|---|---|
-| `hello` | `protocol` (1), `name` (1 to 24), `client` (optional, up to 40, such as "OpenMTM2" or "CP3 2.0.52"), `caps` (optional: up to 16 capability names, each 1 to 32 of `a-z 0-9 . / -`, such as `cp3-relay/1` or `room-race/1`) | `protocol`, `you: { id }` (1 to 65535), `server: { name, motd, version }`, `limits`, `features`: `classic` when the server can open rooms to classic players, `teamChat` when it routes team lines (`chat` with `team`), `cp3-relay/1` when it has relay rooms, `room-race/1` (its ordinary rooms' races), `testRoom` when it has a test room; `relay: { tag, header, maxPayload, maxReliable, bytesPerSecond, burst }` |
+| `hello` | `protocol` (1), `name` (1 to 24), `client` (optional, up to 40, such as "OpenMTM2" or "CP3 2.0.52"), `caps` (optional: up to 16 capability names, each 1 to 32 of `a-z 0-9 . / -`, such as `cp3-relay/1` or `room-race/1`) | `protocol`, `you: { id }` (1 to 65535), `server: { name, motd, version }`, `limits`, `features`: `classic` when the server can open rooms to classic players, `teamChat` when it routes team lines (`chat` with `team`), `cp3-relay/1` when it has relay rooms, `room-race/1` (its ordinary rooms' races), `dragWeekend/1` when its ordinary rooms run drag weekends (below), `testRoom` when it has a test room; `relay: { tag, header, maxPayload, maxReliable, bytesPerSecond, burst }` |
 | `ping` | `t`, any number | `{ type: "pong", t, server }`, where `server` is the server's clock in ms |
 | `list` | | `rooms`: the public rooms (below) |
 | `create` | `name` (1 to 40), `password` (optional, up to 32), `maxPlayers` (2 to the server's limit), `public` (default true), `classic` (optional: open to the original game through the server's DirectPlay gateway, `docs/GATEWAY.md`), `relay` (optional: a relay room, below; by default true when the creator declared `cp3-relay/1`, and never with `classic`) | `room`. The client is now in it and owns it |
 | `join` | `room` (its code, any case), `password` | `room` |
 | `leave` | | |
-| `profile` | Any of: `truck` (file name), `truckCrc` (the checksum of the POD that holds the truck, as for tracks; -1 unknown), `skill` (0 Rookie, 1 Intermediate, 2 Professional), `location` (below), `ready`, `team`, `latency` (ms), `content: { sit, crc }` | Every member gets `member` |
+| `profile` | Any of: `truck` (file name), `truckCrc` (the checksum of the POD that holds the truck, as for tracks; -1 unknown), `skill` (0 Rookie, 1 Intermediate, 2 Professional), `location` (below), `ready`, `team`, `lane` (the lane picked for the next pass of a drag weekend: 0 left, 1 right, -1 none), `latency` (ms), `content: { sit, crc }` | Every member gets `member` |
 | `chat` | `text` (1 to 160), `to` (optional, a member id: private), `team` (optional, member ids: a team line, sent to those of them in the room; `to` wins over it) | |
-| `settings` | Owner only, in the lobby. Any of: `track: { sit, name, crc }` or null, `laps` (1 to 99), `weather` (-1 Random, 0 to 15), `mode` (empty for a plain race), `computers` (0 to 15), `damage`, `collisions`, `wheels` and `wheelsRepairS` (0 to 600: OpenMTM2's Wheels damage, on or off, and the seconds before the wheels go back on, 0 never; default off and 8), `rules` (0.4.0: OpenMTM2's host rules, a flat object of text, number or true/false values under names of letters, digits, dots, underscores and hyphens, 2048 bytes as JSON at most; default `{}`) | Every member gets `room` |
+| `settings` | Owner only, in the lobby. Any of: `track: { sit, name, crc }` or null, `laps` (1 to 99), `weather` (-1 Random, 0 to 15), `mode` (empty for a plain race), `computers` (0 to 15), `damage`, `collisions`, `wheels` and `wheelsRepairS` (0 to 600: OpenMTM2's Wheels damage, on or off, and the seconds before the wheels go back on, 0 never; default off and 8), `rules` (0.4.0: OpenMTM2's host rules, a flat object of text, number or true/false values under names of letters, digits, dots, underscores and hyphens, 2048 bytes as JSON at most; default `{}`), `weekend` (an object: the room's drag weekend, below; default `{}`, and always so in a classic or relay room) | Every member gets `room` |
 | `kick` | `member`. Owner only | That member gets `kicked`; the others get `left` |
-| `start` | `weather` (0 to 15, already drawn when Random), `computers: [{ name, truck }]`. Owner only, with a track, with every other member ready, and with no member whose `content` says it lacks the track (a relay room: owner only, nothing else checked) | Every member gets `starting` (a relay room: `room`) |
+| `start` | `weather` (0 to 15, already drawn when Random), `computers: [{ name, truck }]`. Owner only, with a track, with every other member ready, and with no member whose `content` says it lacks the track (a relay room: owner only, nothing else checked). A drag weekend's round also gives `racers`, below | Every member gets `starting` (a relay room: `room`) |
 | `loaded` | | The loading barrier, below |
 | `race` | `e`, a race event (below) | No answer |
 | `result` | `laps`, `total` (s), `best` (s, or the score in Summit), `lapsLed` | The results barrier, below |
@@ -117,7 +117,7 @@ wants every copy of a truck to match compares the values itself.
 **A room** is `{ code, name, owner, locked, public, maxPlayers, state, classic, relay, test, settings, members, race }`;
 `relay` marks a relay room, `test` the server's test room, whose `owner` is 0 while it is empty.
 `state` is `lobby`, `loading` or `racing`. **A member** is `{ id, name, client, truck, skill,
-location, ready, team, latency, content, classic, truckCrc, caps }`; `classic` marks a player of the original game,
+location, ready, team, lane, latency, content, classic, truckCrc, caps }`; `classic` marks a player of the original game,
 in the room through the gateway, and `caps` is what it declared in `hello`. Names are unique within a room: a second "Ann"
 becomes "Ann (2)". **A room in the list** is `{ code, name, players, maxPlayers, locked, state,
 classic, relay, test, track: { sit, name } | null, mode, owner }`, with the owner's name.
@@ -170,6 +170,9 @@ owner leaves. From then on, every client drives that truck with its own computer
 | `modeTruck` | `vehicle`, `data`, an object | An extension mode's state for the trucks the sender drives (Combat's and Deathmatch's hit points, wheels and credits; Deathmatch's also each truck's own wrecks, times wrecked and respawns), sent as the sender's vehicle |
 | `wheels` | `vehicle`, `lost` (0 to 15), `axles` (0 to 3), optional `wear` (four numbers 0 to 1), `repairs`, `pits` | OpenMTM2's Wheels damage: the truck's wheels as the machine that drives it judges them. `lost` and `axles` are bit masks (wheels 0 to 3; axle 0 front, 1 rear). Sent on a change, and the wear at most once a second |
 
+| `progress` | `vehicle`, `segments`, `total` | A drag weekend's pass: how far the truck's lane has come, as the machine that drives it judges it (Community Patch 4's packet 0x26: 0 to 3 staging and green, 4 up launched, 95 up out), and its elapsed time once it has one |
+| `pass` | `vehicle`, optional `et` (s), `code` (95 run again, 96 up out), `lane`, `pace` (s) | A drag weekend's pass is over for that truck. No `et` and no `code`: it set no time. `pace` is the time of the pace truck beside it in qualifying |
+
 A client may only send events for trucks it owns. Anything else is dropped without an error.
 
 ### Truck state (binary, 68 bytes, little-endian)
@@ -200,6 +203,21 @@ any number that is not finite is dropped.
 frame sets their controls, velocity and angles. OpenMTM2 blends the position error away over
 0.5 s, and moves the truck at once when the error is beyond 100 ft. Collisions between trucks
 are worked out on each machine against its own copies, as in the classic game.
+
+## Drag weekends
+
+A server with `dragWeekend/1` in its features runs drag weekends in ordinary rooms. The weekend's own rules and state
+are the clients': the server keeps `settings.weekend` for them as it is (OpenMTM2's `docs/MULTIPLAYER.md`, "Drag
+weekends"). What the server does is a race for some of the room's members, with computer trucks that other members than
+the owner drive:
+
+- `start` may carry `racers`, a list of member ids. They get the vehicle numbers 1 up in that order, with no shuffle, and
+  the `computers` the numbers after them. Each computer truck then names its `owner`, one of the racers, who drives it.
+- Only the racers have to be ready and to have the track. A racer who is not in the room refuses the start.
+- Everybody gets `starting`, the race events and `results`. Only the racers are waited for at both barriers.
+- When a racer leaves, their truck and the computer trucks they drive get `gone`.
+- A racer sends `result` once every truck of the round has a `pass` or is `gone`, so one quick pass does not start the
+  30 s wait for the others.
 
 ## Relay rooms
 

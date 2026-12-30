@@ -30,7 +30,7 @@
 */
 import {
   ROOM_PROTOCOL, LIMITS, ERROR, CLOSE, ROOM_STATE, checkClient, decodeState, STATE_MAX_HZ, roomCode, isRoomCode,
-  CAPS, RELAY_TAG, RELAY_HEADER, RELAY_MAX_PAYLOAD, RELAY_MAX_RELIABLE, RELAY_RATE, relayMaxPayload, relayOnly,
+  CAPS, WEEKEND_FEATURE, RELAY_TAG, RELAY_HEADER, RELAY_MAX_PAYLOAD, RELAY_MAX_RELIABLE, RELAY_RATE, relayMaxPayload, relayOnly,
 } from "../protocol/room-messages.js";
 
 /** The test room's code (`testRoom`), the same on every server. */
@@ -76,7 +76,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
 
   const memberView = (m) => ({
     id: m.id, name: m.name, client: m.clientName, truck: m.truck, truckCrc: m.truckCrc, skill: m.skill, location: m.location, ready: m.ready,
-    team: m.team, latency: m.latency, content: m.content, classic: m.classic, caps: [...m.caps],
+    team: m.team, lane: m.lane, latency: m.latency, content: m.content, classic: m.classic, caps: [...m.caps],
   });
   const roomView = (r) => ({
     code: r.code, name: r.name, owner: r.owner, locked: !!r.password, public: r.public, maxPlayers: r.maxPlayers, state: r.state,
@@ -156,6 +156,9 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
   function goneVehicle(r, vehicle) {
     r.race.gone.add(vehicle);
     sendRoom(r, { type: "race", from: 0, e: { kind: "gone", vehicle } });
+    // In a drag weekend's round a racer's machine drives its own computer rival: that one goes with it.
+    const e = r.race.round ? r.race.entrants.find((x) => x.vehicle === vehicle) : null;
+    if (e && !e.computer) for (const c of r.race.entrants) if (c.computer && c.owner === e.member && !r.race.gone.has(c.vehicle)) goneVehicle(r, c.vehicle);
   }
   function dropRoom(r, reason) {
     clearRace(r);
@@ -193,14 +196,15 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
   /** The members still in the race (connected and not gone). */
   const racers = (r) => r.race.entrants.filter((e) => e.member && !e.computer && !r.race.gone.has(e.vehicle) && r.order.includes(e.member));
 
-  function startRace(r, owner, { weather, computers = [] }) {
-    const humans = r.order.map((id) => members.get(id));
-    const bots = computers.slice(0, Math.max(0, Math.min(r.settings.computers, LIMITS.maxPlayers - humans.length)));
+  function startRace(r, owner, { weather, computers = [], racers: round = null }) {
+    // A drag weekend's round seats the members it names, in that order, and its computer trucks after them.
+    const humans = (round ?? r.order).map((id) => members.get(id));
+    const bots = computers.slice(0, Math.max(0, Math.min(round ? LIMITS.computers : r.settings.computers, LIMITS.maxPlayers - humans.length)));
     const seats = [...humans.map((m) => ({ member: m.id, computer: false, name: m.name, truck: m.truck, truckCrc: m.truckCrc, owner: m.id })),
-      ...bots.map((c) => ({ member: null, computer: true, name: c.name, truck: c.truck, truckCrc: c.truckCrc ?? null, owner: owner.id }))];
+      ...bots.map((c) => ({ member: null, computer: true, name: c.name, truck: c.truck, truckCrc: c.truckCrc ?? null, owner: round?.includes(c.owner) ? c.owner : owner.id }))];
     // A relay room's clients number their trucks themselves (CP4: the host's 0x87 slots), so the server draws no order
     // there and keeps the room's own, which no client is told (reply_to_kmaster_online_rooms_4.md).
-    if (!r.relay) {
+    if (!r.relay && !round) {
       for (let i = seats.length - 1; i > 0; i--) {
         const j = Math.floor(random() * (i + 1));
         [seats[i], seats[j]] = [seats[j], seats[i]];
@@ -210,7 +214,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
     r.race = {
       id: counters.races, sit: r.settings.track?.sit ?? "", track: r.settings.track, laps: r.settings.laps, weather, mode: r.settings.mode,
       entrants: seats.map((s, i) => ({ ...s, vehicle: i + 1 })), loaded: new Set(), gone: new Set(), results: new Map(),
-      synced: false, loadTimer: null, resultsTimer: null,
+      synced: false, round: !!round, loadTimer: null, resultsTimer: null,
     };
     for (const id of r.order) members.get(id).ready = false;
     if (r.relay) {
@@ -268,7 +272,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
   /** Whether member `m` may speak for `vehicle` in this race. */
   function owns(r, m, vehicle) {
     const e = r.race?.entrants.find((x) => x.vehicle === vehicle);
-    return !!e && (e.member === m.id || (e.computer && r.owner === m.id));
+    return !!e && (e.member === m.id || (e.computer && (e.owner === m.id || (!r.race.round && r.owner === m.id))));
   }
 
   // ---- Messages ----
@@ -292,7 +296,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
       return reply({
         protocol: ROOM_PROTOCOL, you: { id: m.id }, server: { name: cfg.name, motd: cfg.motd, version },
         limits: { ...LIMITS, maxPlayers: Math.min(LIMITS.maxPlayers, cfg.maxPlayers) },
-        features: [...(hooks.roomOpened ? ["classic"] : []), "teamChat", CAPS.CP3_RELAY, CAPS.ROOM_RACE, ...(rooms.has(TEST_ROOM_CODE) ? ["testRoom"] : [])],
+        features: [...(hooks.roomOpened ? ["classic"] : []), "teamChat", WEEKEND_FEATURE, CAPS.CP3_RELAY, CAPS.ROOM_RACE, ...(rooms.has(TEST_ROOM_CODE) ? ["testRoom"] : [])],
         relay: { tag: RELAY_TAG, header: RELAY_HEADER, maxPayload: RELAY_MAX_PAYLOAD, maxReliable: RELAY_MAX_RELIABLE, bytesPerSecond: cfg.relayBytesPerSecond, burst: cfg.relayBurst },
       });
     }
@@ -321,7 +325,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
         const room = {
           code: newCode(), name: msg.name, password: msg.password || "", public: msg.public !== false, classic: !!msg.classic, relay, permanent: false, echo: false,
           maxPlayers: Math.min(msg.maxPlayers ?? cap, cap), owner: m.id, order: [], state: ROOM_STATE.LOBBY,
-          settings: { track: null, laps: 3, weather: 0, mode: "", computers: 0, damage: true, collisions: true, wheels: false, wheelsRepairS: 8, rules: {} }, race: null,
+          settings: { track: null, laps: 3, weather: 0, mode: "", computers: 0, damage: true, collisions: true, wheels: false, wheelsRepairS: 8, rules: {}, weekend: {} }, race: null,
         };
         rooms.set(room.code, room);
         log("info", "room created", { room: room.code, by: m.id, classic: room.classic });
@@ -363,7 +367,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
     if (!r) return fail(ERROR.NOT_IN_ROOM, "Join a room first.");
     switch (type) {
       case "profile": {
-        for (const k of ["truck", "truckCrc", "skill", "location", "ready", "team", "latency", "content"]) if (msg[k] !== undefined) m[k] = msg[k];
+        for (const k of ["truck", "truckCrc", "skill", "location", "ready", "team", "lane", "latency", "content"]) if (msg[k] !== undefined) m[k] = msg[k];
         sendRoom(r, { type: "member", member: memberView(m) });
         return reply();
       }
@@ -385,8 +389,9 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
         if (r.state !== ROOM_STATE.LOBBY) return fail(ERROR.STATE, "Not during a race.");
         const s = r.settings;
         const trackChanged = msg.track !== undefined && (msg.track?.sit !== s.track?.sit || msg.track?.crc !== s.track?.crc);
-        for (const k of ["track", "laps", "weather", "mode", "computers", "damage", "collisions", "wheels", "wheelsRepairS", "rules"]) if (msg[k] !== undefined) s[k] = msg[k];
+        for (const k of ["track", "laps", "weather", "mode", "computers", "damage", "collisions", "wheels", "wheelsRepairS", "rules", "weekend"]) if (msg[k] !== undefined) s[k] = msg[k];
         if (r.classic) { s.computers = 0; s.mode = ""; }
+        if (r.classic || r.relay) s.weekend = {};
         // A relay room plays its clients' own races (the track's race type): no extension mode.
         if (r.relay) s.mode = "";
         if (trackChanged) for (const id of r.order) members.get(id).content = null;
@@ -412,10 +417,14 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
         }
         if (r.state !== ROOM_STATE.LOBBY) return fail(ERROR.STATE, "The room is racing.");
         if (!r.settings.track) return fail(ERROR.STATE, "Choose a track first.");
-        const notReady = r.order.map((x) => members.get(x)).filter((x) => x !== m && !x.ready);
+        // A drag weekend's round asks only the members who race in it.
+        const round = msg.racers ? [...new Set(msg.racers)] : null;
+        if (round && (r.classic || !round.length || round.some((x) => !r.order.includes(x)))) return fail(ERROR.STATE, "A racer of this round is not in the room.");
+        if (round) msg.racers = round;
+        const notReady = (round ?? r.order).map((x) => members.get(x)).filter((x) => x !== m && !x.ready);
         if (notReady.length) return fail(ERROR.STATE, `Not ready: ${notReady.map((x) => x.name).join(", ")}.`);
         // A member who reported not having the room's track cannot race on it.
-        const lacking = r.order.map((x) => members.get(x)).filter((x) => x.content?.sit === r.settings.track.sit && x.content.crc === -1);
+        const lacking = (round ?? r.order).map((x) => members.get(x)).filter((x) => x.content?.sit === r.settings.track.sit && x.content.crc === -1);
         if (lacking.length) return fail(ERROR.STATE, `Without the track: ${lacking.map((x) => x.name).join(", ")}.`);
         startRace(r, m, msg);
         return reply();
@@ -513,7 +522,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
     counters.connections++;
     const m = {
       id: newMemberId(), client, ip: client.ip ?? "", hello: false, baseName: "", name: "", clientName: "", caps: new Set(),
-      truck: "", truckCrc: null, skill: 1, location: 5, ready: false, team: 0, latency: null, content: null, room: null, gone: false,
+      truck: "", truckCrc: null, skill: 1, location: 5, ready: false, team: 0, lane: -1, latency: null, content: null, room: null, gone: false,
       bucket: createBucket(cfg.messagesPerSecond, cfg.messagesPerSecond * 2, now),
       chatBucket: createBucket(cfg.chatPerSecond, cfg.chatPerSecond * 3, now),
       stateBucket: createBucket(STATE_MAX_HZ, STATE_MAX_HZ, now),
@@ -591,7 +600,7 @@ export function createRoomServer({ config = {}, now = Date.now, random = Math.ra
       code: TEST_ROOM_CODE, name: String(testRoomName).slice(0, LIMITS.roomName), password: "", public: true, classic: false,
       relay: !!cfg.testRoomRelay, permanent: true, echo: !!cfg.testRoomEcho, maxPlayers: cfg.maxPlayers, owner: 0, order: [],
       state: ROOM_STATE.LOBBY, race: null,
-      settings: { track: null, laps: 3, weather: 0, mode: "", computers: 0, damage: true, collisions: true, wheels: false, wheelsRepairS: 8, rules: {} },
+      settings: { track: null, laps: 3, weather: 0, mode: "", computers: 0, damage: true, collisions: true, wheels: false, wheelsRepairS: 8, rules: {}, weekend: {} },
     });
     log("info", "test room", { room: TEST_ROOM_CODE, name: testRoomName, relay: !!cfg.testRoomRelay, echo: !!cfg.testRoomEcho });
   }
